@@ -158,13 +158,24 @@ canvas.wave {
 .reakt-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .reakt-btns button {
   background: var(--card2); color: var(--txt); border: 1px solid var(--line);
-  border-radius: 10px; padding: 10px 14px; font-size: 14px;
+  border-radius: 10px; padding: 10px 14px; font-size: 14px; margin-top: 0;
 }
 .reakt-help { display: block; color: var(--txt2); font-size: 12px; margin-top: 10px; line-height: 1.5; }
 
 @media (max-width: 460px) {
   .reakt-info { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Lot-Modus (Zieleinlauf) */
+.lot { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.lot-status {
+  margin: 0 0 10px; padding: 9px 12px; border-radius: 10px; font-size: 14px;
+  background: rgba(255,60,255,.10); border: 1px solid rgba(255,60,255,.55);
+}
+.lot-status.warn { background: rgba(255,160,40,.12); border-color: rgb(255,160,40); }
+.reakt-btns button.active { background: rgb(190,50,190); color: #fff; border-color: rgb(255,60,255); }
+.controls button:disabled { opacity: .45; cursor: not-allowed; }
+.video-wrap.lot-aktiv { cursor: crosshair; outline: 2px solid rgba(255,60,255,.7); outline-offset: -2px; }
 
 /* Tabelle */
 .table-scroll { overflow-x: auto; }

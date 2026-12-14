@@ -2,7 +2,7 @@
  * Strategie: App-Shell beim Install vorab cachen, alles Übrige (CDN-Libs,
  * MediaPipe-WASM, Modell) zur Laufzeit "cache-first" nachladen.
  */
-const CACHE = "sprint-kraft-v2";
+const CACHE = "sprint-kraft-v3";   // bei jeder Code-Änderung hochzählen (sonst alte Dateien aus dem Cache)
 
 const SHELL = [
   "./",
@@ -10,6 +10,7 @@ const SHELL = [
   "./styles.css",
   "./analysis.js",
   "./overlay.js",
+  "./lot.js",
   "./charts.js",
   "./app.js",
   "./manifest.webmanifest",

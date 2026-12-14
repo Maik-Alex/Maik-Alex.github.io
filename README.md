@@ -14,6 +14,10 @@ Browser – die Videos verlassen dein Gerät **nicht** (alles wird lokal gerechn
   finden (Startpunkt = lautester Punkt), Endpunkt setzen → Reaktionszeit
 - **Kraftberechnung abschaltbar**: Haken auf der Startseite entfernen →
   nur der Reaktionszeit-Modus läuft (ohne Pose/Kraft, deutlich schneller)
+- **Lot-Modus (Zieleinlauf)**: in der Pause Athlet antippen → Lot von der
+  Brust (Schultermitte) auf den Boden; Bild für Bild prüfen, wann die
+  Querlinie auf der Ziellinie liegt → „Ende = hier“. Funktioniert mit **und**
+  ohne Kraftberechnung
 - Metriken pro Bodenkontakt (t_c, Fv, Fh, R_f, J_h, P_max)
 - 5 Diagramme + **JSON-Export**
 
@@ -72,6 +76,29 @@ brauchst du Variante A oder B.
 3. Mit **⏮ / ⏭** (Bild für Bild) oder der Seek-Leiste zur ersten Bewegung navigieren und
    **„Ende = hier"** setzen. „Seit Start" läuft dabei mit, die **Reaktionszeit** steht oben.
    Skelett/Winkel lassen sich auch hier über **Ansicht** und **Winkel** ein-/ausblenden.
+
+### Zieleinlauf mit dem Lot messen
+1. Video **pausieren**, dann **Lot** antippen (der Knopf ist nur in der Pause bedienbar;
+   ohne Kraftberechnung wird das Pose-Modell dabei einmalig nachgeladen).
+2. **Athleten im Video antippen** (Rumpf, Arm, Bein oder Kopf). Es erscheinen ein
+   magentafarbenes Skelett (zur Kontrolle, wer gewählt ist), der **Brustpunkt** und das
+   **Lot** mit einer **Querlinie auf Bodenhöhe**.
+3. Mit **⏮ / ⏭** Bild für Bild weiter. Gerechnet wird nur das jeweils gezeigte Bild;
+   schon angesehene Bilder sind beim Zurückklicken sofort da.
+4. Liegt die Querlinie auf der Ziellinie: **„Ende = hier“**. Ist im Reaktionsmodus ein
+   Start gesetzt (Startsignal), steht die Zeit direkt in der Lot-Box.
+5. **Play** beendet den Lot-Modus.
+
+- **Bodenhöhe**: automatisch = tiefster Fußpunkt der umliegenden, schon angesehenen
+  Bilder (damit die Linie in der Flugphase nicht hochwandert). Falsch? **„Boden antippen“**
+  und dann auf die Bahn tippen (am PC auch Rechtsklick); **„Boden automatisch“** setzt zurück.
+- **Orange / „unsicher“**: Die Erkennung ist evtl. auf eine andere Person gesprungen →
+  Athleten neu antippen.
+- **Athlet wird nicht erkannt** (z. B. verdeckt): Dann gilt der angetippte Punkt als
+  Brustpunkt; in den folgenden Bildern die Brust jeweils selbst antippen.
+- Die Brust wird über die **Schultermitte** bestimmt. Nach den Regeln zählt die vorderste
+  Rumpfkante – die liegt beim Brustwerfen etwas weiter vorn. Das Lot ist deshalb eine
+  Orientierung; das letzte Bild mit dem Auge prüfen.
 
 ## Für gute Ergebnisse filmen
 - Kamera **statisch & seitlich** (90° zur Laufrichtung)

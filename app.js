@@ -11,6 +11,8 @@ import {
 const A = window.SPRINT.analysis;
 const OV = window.SPRINT.overlay;
 const CH = window.SPRINT.charts;
+const LOT = window.SPRINT.lot;
+const MP_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm";
 
 // ── DOM ──────────────────────────────────────────────────────────────────
 const $ = (id) => document.getElementById(id);
@@ -61,9 +63,7 @@ updateKraftUi();
 async function getLandmarker() {
   if (landmarker) return landmarker;
   setProgress(2, "Lade Pose-Modell …");
-  const fileset = await FilesetResolver.forVisionTasks(
-    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
-  );
+  const fileset = await FilesetResolver.forVisionTasks(MP_WASM);
   try {
     landmarker = await PoseLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: "pose_landmarker_full.task", delegate: "GPU" },
@@ -224,6 +224,7 @@ async function runAnalysis() {
   }
 
   startBtn.disabled = true;
+  setLot(false);                 // Lot-Modus einer früheren Analyse schließen
   setProgressVisible(true);
   setProgress(1, "Video wird geladen …");
 
@@ -325,6 +326,9 @@ function nearestFrameIndex(t) {
 
 function drawOverlayAt(t) {
   if (!state) return;
+  // Lot-Modus: nur das Lot zeigen (das Analyse-Skelett kann eine andere
+  // Person sein) – funktioniert mit und ohne Kraftberechnung
+  if (lot.aktiv) { zeichneLotAt(t); return; }
   // Reaktions-Only-Modus (ohne Kraftberechnung): keine Pose → Overlay leer
   if (!state.res || !state.frames.length) {
     octx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
@@ -376,11 +380,14 @@ function setupOverlayPlayback() {
   tick(0);
 }
 
-// Ein Aktualisierungsschritt: Overlay, Seek-Leiste und (falls aktiv) Reaktions-Panel.
+// Ein Aktualisierungsschritt: Overlay, Seek-Leiste und (falls aktiv) Reaktions-
+// und Lot-Panel. Im Lot-Modus wird dabei live nur das gezeigte Bild berechnet.
 function tick(t) {
+  if (lot.aktiv) lotRechne(t);
   drawOverlayAt(t);
   updateSeek(t);
   if (playState.reaktion) updateReaktion(t);
+  if (lot.aktiv) updateLotUi(t);
 }
 
 // ── Seek-Leiste (Videoplayer-Balken mit Punkt) ──────────────────────────────
@@ -560,6 +567,185 @@ $("rClear").addEventListener("click", () => {
   updateReaktion(video.currentTime);
 });
 toggleReakt.addEventListener("click", () => setReaktion(!playState.reaktion));
+
+// ── Lot-Modus (Zieleinlauf) ─────────────────────────────────────────────────
+//   Nur in der Pause aktivierbar, Play beendet ihn. Athlet antippen → für das
+//   gezeigte Bild wird die Brustmitte erkannt und ein Lot auf den Boden
+//   gezeichnet. Läuft in beiden Modi (mit und ohne Kraftberechnung): das
+//   Pose-Modell dafür ist eine eigene Instanz (Bildmodus, mehrere Personen)
+//   und wird erst beim ersten Einschalten geladen.
+const toggleLot = $("toggleLot");
+const lotBox = $("lotBox");
+const videoWrap = video.parentElement;
+const lot = { aktiv: false, laedt: false, bodenWahl: false, meldung: null };
+let lotLandmarker = null, lotLaden = null;
+
+async function getLotLandmarker() {
+  if (lotLandmarker) return lotLandmarker;
+  if (!lotLaden) {
+    lotLaden = (async () => {
+      const fileset = await FilesetResolver.forVisionTasks(MP_WASM);
+      const opts = (delegate) => ({
+        baseOptions: { modelAssetPath: "pose_landmarker_full.task", delegate },
+        runningMode: "IMAGE",
+        numPoses: LOT.MAX_PERSONEN,
+        minPoseDetectionConfidence: 0.5,
+        minPosePresenceConfidence: 0.5,
+      });
+      try {
+        lotLandmarker = await PoseLandmarker.createFromOptions(fileset, opts("GPU"));
+      } catch (e) {
+        lotLandmarker = await PoseLandmarker.createFromOptions(fileset, opts("CPU"));
+      }
+      return lotLandmarker;
+    })();
+    lotLaden.catch(() => { lotLaden = null; });   // bei Fehler später neu versuchen
+  }
+  return lotLaden;
+}
+
+// Pose-Erkennung im aktuellen Videobild bzw. Ausschnitt roi = [x0, y0, x1, y1]
+const lotCvs = document.createElement("canvas");
+const lotCtx = lotCvs.getContext("2d", { willReadFrequently: true });
+function erkennePersonen(roi) {
+  const W = video.videoWidth, H = video.videoHeight;
+  const [x0, y0, x1, y1] = roi || [0, 0, W, H];
+  const w = x1 - x0, h = y1 - y0;
+  if (!lotLandmarker || w < 8 || h < 8) return [];
+  lotCvs.width = w; lotCvs.height = h;
+  lotCtx.drawImage(video, x0, y0, w, h, 0, 0, w, h);
+  const res = lotLandmarker.detect(lotCvs);
+  return (res.landmarks || []).map((pose) => pose.map((p) => [p.x * w + x0, p.y * h + y0]));
+}
+const lotTracker = new LOT.LotTracker(erkennePersonen);
+
+function lotIdx(t) { return Math.round(t * ((state && state.fps) || 30)); }
+
+async function setLot(on) {
+  if (on && !video.paused) return;               // nur in der Pause
+  lot.aktiv = on;
+  lot.bodenWahl = false;
+  lot.meldung = null;
+  lotTracker.reset();
+  toggleLot.textContent = "Lot: " + (on ? "an" : "aus");
+  toggleLot.classList.toggle("active", on);
+  lotBox.classList.toggle("hidden", !on);
+  videoWrap.classList.toggle("lot-aktiv", on);
+  if (on && !lotLandmarker) {
+    lot.laedt = true;
+    updateLotUi(video.currentTime);
+    try {
+      await getLotLandmarker();
+    } catch (e) {
+      console.error(e);
+      lot.meldung = "Pose-Modell konnte nicht geladen werden: " + (e.message || e);
+    }
+    lot.laedt = false;
+  }
+  drawOverlayAt(video.currentTime);
+  if (lot.aktiv) updateLotUi(video.currentTime);
+}
+
+// Live-Berechnung für das gezeigte Bild (nur in der Pause). Bereits
+// berechnete Bilder kommen aus dem Cache (Zurückklicken ist sofort da).
+function lotRechne(t) {
+  if (!video.paused || video.seeking || !lotLandmarker || !lotTracker.gewaehlt) return;
+  lotTracker.aktualisiere(lotIdx(t), video.videoWidth, video.videoHeight);
+}
+
+function zeichneLotAt(t) {
+  octx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  // Canvas-Pixel pro CSS-Pixel → Linien/Schrift auch bei großen Videos sichtbar
+  const s = Math.max(1, overlayCanvas.width / (overlayCanvas.clientWidth || overlayCanvas.width));
+  LOT.zeichne(octx, lotTracker, lotIdx(t), s);
+}
+
+const LOT_STATUS = {
+  ok: ["Athlet erkannt.", false],
+  unsicher: ["Unsicher – evtl. falsche Person. Athleten neu antippen.", true],
+  manuell: ["Brustpunkt manuell gesetzt (keine Person erkannt).", true],
+  klicken: ["Manuell: Brust in diesem Bild antippen.", true],
+  fehlt: ["Athlet nicht erkannt – Brust antippen.", true],
+};
+
+function updateLotUi(t) {
+  const idx = lotIdx(t);
+  const erg = lotTracker.gewaehlt ? lotTracker.cache.get(idx) : null;
+  let txt, warn = false;
+  if (lot.meldung) { txt = lot.meldung; warn = true; }
+  else if (lot.laedt) txt = "Lade Pose-Modell …";
+  else if (lot.bodenWahl) txt = "Jetzt auf die Bahn tippen, um die Bodenhöhe festzulegen.";
+  else if (!lotTracker.gewaehlt) txt = "Athleten im Video antippen.";
+  else if (erg) [txt, warn] = LOT_STATUS[erg.status] || ["", false];
+  else txt = "…";
+  const st = $("lotStatus");
+  st.textContent = txt;
+  st.classList.toggle("warn", warn);
+
+  const boden = lotTracker.boden(idx);
+  $("lotBoden").textContent = boden.y === null ? "–" : boden.quelle;
+  const total = Math.max(1, Math.round((video.duration || 0) * ((state && state.fps) || 30)));
+  $("lotBild").textContent = `${idx + 1} / ${total}`;
+  $("lotSeit").textContent = reakt.start == null ? "–"
+    : ((t - reakt.start >= 0 ? "+" : "") + (t - reakt.start).toFixed(3) + " s");
+  $("lotZeit").textContent = (reakt.start != null && reakt.ende != null)
+    ? (reakt.ende - reakt.start).toFixed(3) + " s"
+    : (reakt.ende != null ? "Ende " + reakt.ende.toFixed(3) + " s" : "–");
+  $("lotBodenBtn").classList.toggle("active", lot.bodenWahl);
+}
+
+// Antippen im Video → Videopixel
+function videoPunkt(e) {
+  const r = video.getBoundingClientRect();
+  return [((e.clientX - r.left) / r.width) * video.videoWidth,
+          ((e.clientY - r.top) / r.height) * video.videoHeight];
+}
+
+videoWrap.addEventListener("click", (e) => {
+  if (!lot.aktiv || lot.laedt || !lotLandmarker || !video.paused) return;
+  const [x, y] = videoPunkt(e);
+  if (lot.bodenWahl) {
+    lotTracker.bodenManuell = y;
+    lot.bodenWahl = false;
+  } else {
+    lotTracker.waehle(lotIdx(video.currentTime), x, y, video.videoWidth, video.videoHeight);
+  }
+  drawOverlayAt(video.currentTime);
+  updateLotUi(video.currentTime);
+});
+// Am PC: Rechtsklick auf die Bahn = Bodenhöhe
+videoWrap.addEventListener("contextmenu", (e) => {
+  if (!lot.aktiv) return;
+  e.preventDefault();
+  lotTracker.bodenManuell = videoPunkt(e)[1];
+  lot.bodenWahl = false;
+  drawOverlayAt(video.currentTime);
+  updateLotUi(video.currentTime);
+});
+
+toggleLot.addEventListener("click", () => setLot(!lot.aktiv));
+$("lotBodenBtn").addEventListener("click", () => {
+  lot.bodenWahl = !lot.bodenWahl;
+  updateLotUi(video.currentTime);
+});
+$("lotBodenAuto").addEventListener("click", () => {
+  lotTracker.bodenManuell = null;
+  lot.bodenWahl = false;
+  drawOverlayAt(video.currentTime);
+  updateLotUi(video.currentTime);
+});
+$("lotEnde").addEventListener("click", () => {
+  reakt.ende = video.currentTime;
+  if (playState.reaktion) updateReaktion(video.currentTime);
+  updateLotUi(video.currentTime);
+});
+
+// Play beendet den Lot-Modus; der Lot-Knopf ist nur in der Pause bedienbar
+video.addEventListener("play", () => {
+  if (lot.aktiv) setLot(false);
+  toggleLot.disabled = true;
+});
+video.addEventListener("pause", () => { toggleLot.disabled = false; });
 
 // ── Wiedergabe-Steuerung (Buttons) ──────────────────────────────────────────
 $("playBtn").addEventListener("click", () => { video.paused ? video.play() : video.pause(); });

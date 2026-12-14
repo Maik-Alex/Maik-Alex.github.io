@@ -96,6 +96,24 @@
           <button id="toggleModus">Ansicht: Alles</button>
           <button id="toggleWinkel">Winkel: an</button>
           <button id="toggleReakt">Reaktion: aus</button>
+          <button id="toggleLot" title="Nur in der Pause: Athlet antippen → Lot von der Brust auf den Boden">Lot: aus</button>
+        </div>
+
+        <!-- Lot-Modus (Zieleinlauf): nur in der Pause, Play beendet ihn -->
+        <div id="lotBox" class="lot hidden">
+          <p class="lot-status" id="lotStatus">Athleten im Video antippen.</p>
+          <div class="reakt-info">
+            <div><span>Boden</span><b id="lotBoden">–</b></div>
+            <div><span>Bild</span><b id="lotBild">–</b></div>
+            <div><span>Seit Start</span><b id="lotSeit">–</b></div>
+            <div class="rz"><span>Zeit bis Ende</span><b id="lotZeit">–</b></div>
+          </div>
+          <div class="reakt-btns">
+            <button id="lotBodenBtn">Boden antippen</button>
+            <button id="lotBodenAuto" class="ghost">Boden automatisch</button>
+            <button id="lotEnde">Ende = hier</button>
+          </div>
+          <small class="reakt-help">Athleten im Video antippen → Lot von der Brust (Schultermitte) auf den Boden. Mit ⏮ / ⏭ Bild für Bild weiter; liegt die Querlinie auf der Ziellinie: „Ende = hier“. Bodenhöhe falsch? „Boden antippen“ und dann auf die Bahn tippen (am PC auch Rechtsklick). Den Start setzt du im Reaktionsmodus (Startsignal).</small>
         </div>
 
         <!-- Reaktionszeit-Modus -->
@@ -151,6 +169,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="analysis.js"></script>
   <script src="overlay.js"></script>
+  <script src="lot.js"></script>
   <script src="charts.js"></script>
   <script type="module" src="app.js"></script>
 </body>
